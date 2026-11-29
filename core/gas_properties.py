@@ -71,6 +71,14 @@ def gas_density_kg_m3(
     return (pressure_atm * molecular_weight_kg_kmol) / (R_ATM_M3_KMOL_K * temp_k)
 
 
+def gas_viscosity_pa_s(temp_c: float) -> float:
+    """Viscosidad dinámica del gas [Pa·s] en función de T [°C] (Ley de Sutherland)."""
+    temp_k = c_to_k(temp_c)
+    if temp_k <= 0:
+        raise ValueError("La temperatura absoluta debe ser mayor que cero.")
+    return 1.716e-5 * ((temp_k / 273.15) ** 1.5) * ((273.15 + 110.4) / (temp_k + 110.4))
+
+
 def adjust_flow_to_reference(
     flow_actual_m3_s: float,
     temp_actual_c: float,
@@ -144,6 +152,7 @@ def summarize_gas_stream(
     ms = wet_molecular_weight(md, moisture_bws)
     rho_wet = gas_density_kg_m3(ms, pressure_atm, temp_c)
     rho_dry = gas_density_kg_m3(md, pressure_atm, temp_c)
+    mu_g = gas_viscosity_pa_s(temp_c)
 
     q_wet_ref_m3_s = adjust_flow_to_reference(
         flow_actual_m3_s=flow_m3_s,
@@ -184,6 +193,7 @@ def summarize_gas_stream(
         "wet_mw_kg_kmol": ms,
         "rho_dry_kg_m3": rho_dry,
         "rho_wet_kg_m3": rho_wet,
+        "viscosity_pa_s": mu_g,
         "q_actual_m3_s": flow_m3_s,
         "q_wet_ref_m3_s": q_wet_ref_m3_s,
         "q_dry_ref_m3_s": q_dry_ref_m3_s,
@@ -196,12 +206,12 @@ def summarize_gas_stream(
 
 if __name__ == "__main__":
     summary = summarize_gas_stream(
-        flow_m3_s=28.3168,  # ~60,000 CFM
-        temp_c=160.0,
+        flow_m3_s=12.0,
+        temp_c=90.0,
         pressure_atm=1.0,
         moisture_bws=0.05,
         composition=DryGasComposition(co2_pct=11.0, o2_pct=7.5, co_pct=0.2, n2_pct=81.3),
-        conc_mg_m3=450.0,
+        conc_mg_m3=950.0,
         o2_ref_pct=11.0,
         standard_limit_mg_m3=300.0,
     )

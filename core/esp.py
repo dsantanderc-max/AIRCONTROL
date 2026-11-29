@@ -35,7 +35,7 @@ class ESPDesignInputs:
     temp_c: float  # Temperatura del gas [°C]
     viscosity_kg_ms: float  # Viscosidad del gas mu_g [kg/(m*s)]
     moisture_pct: float = 5.0  # Humedad del gas [%]
-    pressure_drop_inh2o: float = 5.0  # Caída de presión [pulg H2O]
+    pressure_drop_inh2o: float = 1.0  # Caída de presión [pulg H2O]
     required_efficiency_pct: Optional[float] = None  # Eficiencia requerida [%]
 
     # Etapa 2–7: Parámetros geométricos y eléctricos
@@ -47,6 +47,7 @@ class ESPDesignInputs:
     corona_power_w_per_1kcfm: float = 400.0  # [W / (1000 pie³/min)]
     corona_current_ua_per_ft2: float = 28.0  # [µA / pie²]
     charge_factor_p: float = 2.0  # Factor de carga p (3D/(D+2)) [-]
+    remainder_dp_um: float = 0.25  # Dp asignado al remanente inicial si % Masa < 100%
 
     # Distribución granulométrica: lista de (dp_um, mass_fraction_pct)
     particle_size_dist: Optional[List[Tuple[float, float]]] = None
@@ -54,13 +55,15 @@ class ESPDesignInputs:
     def __post_init__(self) -> None:
         if self.particle_size_dist is None:
             self.particle_size_dist = [
-                (0.5, 20.0),
-                (1.0, 20.0),
-                (3.0, 10.0),
+                (0.5, 25.0),
+                (1.0, 10.0),
+                (2.0, 15.0),
+                (3.0, 12.0),
                 (5.0, 10.0),
-                (10.0, 20.0),
-                (20.0, 10.0),
-                (50.0, 10.0),
+                (8.0, 10.0),
+                (12.0, 8.0),
+                (25.0, 5.0),
+                (40.0, 5.0),
             ]
 
 
@@ -144,17 +147,23 @@ def dimension_esp(inputs: ESPDesignInputs) -> Dict[str, object]:
     if inputs.flow_cfm <= 0:
         raise ValueError("El caudal total Q_T debe ser mayor que cero.")
 
-    # Etapa 1: Temperaturas y distribución másica
+    # Etapa 1: Temperaturas y distribución másica (con manejo de remanente si < 100%)
     temp_k = inputs.temp_c + 273.15
     temp_f = inputs.temp_c * 9.0 / 5.0 + 32.0
     flow_cfs = inputs.flow_cfm / 60.0
 
-    dist_df = pd.DataFrame(inputs.particle_size_dist, columns=["dp_um", "mass_pct"])
+    dist_list = list(inputs.particle_size_dist or [])
+    dist_df = pd.DataFrame(dist_list, columns=["dp_um", "mass_pct"])
     total_mass_pct = float(dist_df["mass_pct"].sum())
-    if not np.isclose(total_mass_pct, 100.0, atol=1e-3):
+    if total_mass_pct > 100.001:
         raise ValueError(
-            f"La suma de % en masa debe ser 100% (actual: {total_mass_pct:.4f}%)."
+            f"La suma de % en masa no puede superar 100% (actual: {total_mass_pct:.4f}%)."
         )
+    if total_mass_pct < 99.999:
+        rem_pct = round(100.0 - total_mass_pct, 4)
+        rem_row = pd.DataFrame([{"dp_um": inputs.remainder_dp_um, "mass_pct": rem_pct}])
+        dist_df = pd.concat([rem_row, dist_df], ignore_index=True)
+
     dist_df["mass_frac"] = dist_df["mass_pct"] / 100.0
 
     # Etapa 2: Área de colección requerida Ar [pie²]
@@ -169,7 +178,6 @@ def dimension_esp(inputs: ESPDesignInputs) -> Dict[str, object]:
     n_plates = max(2, int(math.ceil(raw_plates)))
 
     if inputs.adjust_dimensions_to_int_plates:
-        # Ajuste cuadrático de H y L para cumplir el área requerida con Np placas
         adjusted_side_ft = math.sqrt(required_area_ft2 / n_plates)
         height_adj_ft = adjusted_side_ft
         length_adj_ft = adjusted_side_ft
@@ -301,5 +309,3 @@ if __name__ == "__main__":
     print("=== RESUMEN DIMENSIONAMIENTO PES (EJEMPLO 6A) ===")
     for k, v in s.items():
         print(f"{k}: {v}")
-    print("\n=== TABLA DE EFICIENCIA FRACCIONAL ===")
-    print(out["table"].to_string(index=False))
