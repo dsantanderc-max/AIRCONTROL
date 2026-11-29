@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 from core.economics import ControlAlternativeEconomics
 from core.esp import dielectric_charge_factor
@@ -388,6 +389,453 @@ st.info(
     f"`Gas Remanente ({rem2['inlet_conc_to_esp_mg_m3']:.2f} mg/m³)` ➔ **[ETAPA 2: PES Seco | η = {s2['esp_efficiency_on_remainder_pct']:.2f}%]** ➔ "
     f"`Salida Final ({s2['final_outlet_conc_mg_m3']:.2f} mg/m³)`"
 )
+# ==============================================================================
+# ANIMACIÓN INDUSTRIAL EN TIEMPO REAL (VISTA EXTERNA E INTERNA DEL PROCESO)
+# ==============================================================================
+st.subheader("Simulación Visual del Proceso Industrial en Tiempo Real")
+vista_sim = st.radio(
+    "Selecciona qué configuración deseas ver funcionando en la planta:",
+    options=[
+        "Proceso Completo en 2 Etapas (Multiciclón + PES Seco)",
+        "Proceso en 1 Etapa (Solo Multiciclón — PES Apagado)",
+    ],
+    horizontal=True,
+)
+pes_activo_sim = "2 Etapas" in vista_sim
+conc_chimenea_sim = s2["final_outlet_conc_mg_m3"] if pes_activo_sim else s1["outlet_conc_mg_m3"]
+cumple_sim = conc_chimenea_sim <= standard_limit
+
+html_animacion = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 0; background: transparent; font-family: 'Segoe UI', sans-serif; }
+  .card {
+    background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 12px;
+    color: #f8fafc;
+  }
+  .legend {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 10px; margin-bottom: 8px; font-size: 13px; padding: 0 6px;
+  }
+  .badge {
+    padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 12px;
+  }
+  .ok { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+  .bad { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; }
+  .dots { display: flex; gap: 14px; align-items: center; color: #cbd5e1; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 8px; background: #0b1120; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="legend">
+    <div class="dots">
+      <span><i class="dot" style="background:#f59e0b; width:12px; height:12px;"></i>Polvo grueso (atrapado en ciclón)</span>
+      <span><i class="dot" style="background:#38bdf8;"></i>Polvo fino remanente (pasa al PES)</span>
+      <span><i class="dot" style="background:#a7f3d0;"></i>Aire limpio tratado</span>
+    </div>
+    <div class="badge __BADGE_CLASS__">
+      Chimenea: __CONC_OUT__ mg/m³ (Límite: __LIMIT__ mg/m³) — __STATUS_TEXT__
+    </div>
+  </div>
+  <canvas id="plantCanvas" width="1120" height="360"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("plantCanvas");
+const ctx = canvas.getContext("2d");
+
+const INLET_CONC = __INLET_CONC__;
+const ETA_CIC = __ETA_CIC__ / 100.0;
+const ETA_PES = __ETA_PES__ / 100.0;
+const REM_CONC = __REM_CONC__;
+const OUT_CONC = __CONC_OUT__;
+const VEL_IN = __VEL_IN__;
+const N_UNITS = __N_UNITS__;
+const PES_ON = __PES_ON__;
+const COMPLIES = __COMPLIES__;
+
+const particles = [];
+const sparks = [];
+const smokePlume = [];
+let frame = 0;
+
+// Cantidad de partículas proporcional a la concentración de entrada
+const targetCount = Math.min(180, Math.max(45, Math.round(INLET_CONC / 7)));
+const speedFactor = Math.max(0.7, Math.min(2.2, VEL_IN / 18.0));
+
+function spawnParticle() {
+  const caughtInCyclone = Math.random() < ETA_CIC;
+  const caughtInESP = !caughtInCyclone && PES_ON && (Math.random() < ETA_PES);
+  particles.push({
+    stage: "inlet_duct",
+    x: 135,
+    y: 125 + (Math.random() - 0.5) * 18,
+    vx: (2.2 + Math.random() * 0.8) * speedFactor,
+    vy: (Math.random() - 0.5) * 0.4,
+    angle: Math.random() * Math.PI * 2,
+    swirlY: 115,
+    caughtInCyclone,
+    caughtInESP,
+    radius: caughtInCyclone ? (3.5 + Math.random() * 2.0) : (2.0 + Math.random() * 1.2),
+    targetPlateX: 685 + Math.floor(Math.random() * 4) * 48,
+    alpha: 0.95
+  });
+}
+
+function drawEquipment() {
+  // Cielo y suelo industrial
+  ctx.fillStyle = "#0b1120";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(0, 318, canvas.width, 42);
+
+  // 1. CALDERA / HORNO INDUSTRIAL
+  ctx.fillStyle = "#334155";
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(22, 95, 115, 223, 8);
+  ctx.fill(); ctx.stroke();
+
+  // Fuego interno de caldera
+  const glow = 0.65 + 0.25 * Math.sin(frame * 0.12);
+  ctx.fillStyle = `rgba(249, 115, 22, ${glow})`;
+  ctx.beginPath();
+  ctx.roundRect(42, 225, 75, 65, 6);
+  ctx.fill();
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 13px Segoe UI";
+  ctx.textAlign = "center";
+  ctx.fillText("1. HORNO / CALDERA", 80, 122);
+  ctx.font = "11px Segoe UI";
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillText("Gas sucio:", 80, 145);
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "bold 12px Segoe UI";
+  ctx.fillText(`${INLET_CONC.toFixed(0)} mg/m³`, 80, 162);
+
+  // Ducto entrada -> Multiciclón
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(137, 112, 148, 26);
+  ctx.strokeRect(137, 112, 148, 26);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "11px Segoe UI";
+  ctx.fillText(`Vi = ${VEL_IN.toFixed(1)} m/s`, 210, 104);
+
+  // 2. ETAPA 1: MULTICICLÓN (Corte transparente)
+  ctx.fillStyle = "rgba(30, 41, 59, 0.92)";
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(285, 95);
+  ctx.lineTo(415, 95);
+  ctx.lineTo(415, 185);
+  ctx.lineTo(368, 262);
+  ctx.lineTo(332, 262);
+  ctx.lineTo(285, 185);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Tubo central de salida de gas (Vortex Finder)
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(334, 72, 32, 72);
+  ctx.strokeStyle = "#94a3b8";
+  ctx.strokeRect(334, 72, 32, 72);
+
+  // Tolva 1 (Polvo grueso capturado)
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(315, 262, 70, 56);
+  ctx.strokeRect(315, 262, 70, 56);
+  // Montaña de polvo grueso
+  ctx.fillStyle = "#d97706";
+  ctx.beginPath();
+  ctx.moveTo(318, 316);
+  ctx.quadraticCurveTo(350, 275, 382, 316);
+  ctx.fill();
+  ctx.fillStyle = "#fef3c7";
+  ctx.font = "bold 10px Segoe UI";
+  ctx.fillText("Polvo Grueso", 350, 310);
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 13px Segoe UI";
+  ctx.fillText("2. MULTICICLÓN", 350, 42);
+  ctx.font = "11px Segoe UI";
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillText(`${N_UNITS} ciclones | η = ${(ETA_CIC*100).toFixed(1)}%`, 350, 58);
+
+  // Ducto de Remanente (Etapa 1 -> Etapa 2)
+  ctx.fillStyle = "#1e293b";
+  ctx.strokeStyle = "#64748b";
+  ctx.beginPath();
+  ctx.moveTo(334, 72);
+  ctx.lineTo(366, 72);
+  ctx.lineTo(366, 98);
+  ctx.lineTo(630, 98);
+  ctx.lineTo(630, 124);
+  ctx.lineTo(334, 124);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "bold 11px Segoe UI";
+  ctx.fillText("Gas Remanente (Entrada PES)", 500, 88);
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillText(`${REM_CONC.toFixed(1)} mg/m³`, 500, 140);
+
+  // 3. ETAPA 2: PRECIPITADOR ELECTROSTÁTICO (PES SECO)
+  ctx.fillStyle = PES_ON ? "rgba(30, 41, 59, 0.95)" : "rgba(30, 41, 59, 0.4)";
+  ctx.strokeStyle = PES_ON ? "#818cf8" : "#475569";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(630, 85, 250, 175, 8);
+  ctx.fill(); ctx.stroke();
+
+  // Placas colectoras verticales y campo eléctrico
+  for (let i = 0; i < 4; i++) {
+    const px = 685 + i * 48;
+    ctx.fillStyle = PES_ON ? "#94a3b8" : "#475569";
+    ctx.fillRect(px - 2, 102, 4, 142);
+    if (PES_ON) {
+      const pulse = 0.12 + 0.10 * Math.sin(frame * 0.15 + i);
+      ctx.fillStyle = `rgba(99, 102, 241, ${pulse})`;
+      ctx.fillRect(px - 18, 105, 36, 136);
+    }
+  }
+
+  // Tolva 2 (Polvo fino capturado en PES)
+  ctx.fillStyle = "#1e293b";
+  ctx.strokeStyle = "#64748b";
+  ctx.beginPath();
+  ctx.moveTo(645, 260);
+  ctx.lineTo(865, 260);
+  ctx.lineTo(820, 318);
+  ctx.lineTo(690, 318);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  if (PES_ON) {
+    ctx.fillStyle = "#0284c7";
+    ctx.beginPath();
+    ctx.moveTo(695, 316);
+    ctx.quadraticCurveTo(755, 282, 815, 316);
+    ctx.fill();
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "bold 10px Segoe UI";
+    ctx.fillText("Polvo Fino Capturado", 755, 311);
+  }
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 13px Segoe UI";
+  ctx.fillText("3. PRECIPITADOR ELECTROSTÁTICO", 755, 52);
+  ctx.font = "11px Segoe UI";
+  ctx.fillStyle = PES_ON ? "#a5b4fc" : "#f87171";
+  ctx.fillText(PES_ON ? `ENCENDIDO | η = ${(ETA_PES*100).toFixed(1)}%` : "APAGADO (Bypass 1 Etapa)", 755, 69);
+
+  // Ducto PES -> Chimenea
+  ctx.fillStyle = "#1e293b";
+  ctx.strokeStyle = "#64748b";
+  ctx.fillRect(880, 145, 95, 26);
+  ctx.strokeRect(880, 145, 95, 26);
+
+  // 4. CHIMENEA FINAL
+  ctx.fillStyle = "#475569";
+  ctx.strokeStyle = "#94a3b8";
+  ctx.beginPath();
+  ctx.moveTo(975, 318);
+  ctx.lineTo(985, 65);
+  ctx.lineTo(1025, 65);
+  ctx.lineTo(1035, 318);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 12px Segoe UI";
+  ctx.fillText("4. CHIMENEA", 1005, 336);
+}
+
+function updateAndDrawParticles() {
+  while (particles.length < targetCount) spawnParticle();
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+
+    if (p.stage === "inlet_duct") {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.y < 116) p.y = 116;
+      if (p.y > 134) p.y = 134;
+      if (p.x >= 292) {
+        p.stage = "cyclone_swirl";
+        p.angle = 0;
+        p.swirlY = 115;
+      }
+    } else if (p.stage === "cyclone_swirl") {
+      p.angle += 0.22 * speedFactor;
+      if (p.caughtInCyclone) {
+        // Espiral descendente hacia las paredes y la tolva 1
+        p.swirlY += 1.6 * speedFactor;
+        const coneFactor = Math.max(0.35, 1 - (p.swirlY - 110) / 190);
+        p.x = 350 + Math.cos(p.angle) * (54 * coneFactor);
+        p.y = p.swirlY + Math.sin(p.angle) * 6;
+        if (p.swirlY >= 268) {
+          particles.splice(i, 1);
+          continue;
+        }
+      } else {
+        // Partícula fina sube por el vórtice central hacia el ducto de remanente
+        p.swirlY -= 1.1 * speedFactor;
+        p.x = 350 + Math.cos(p.angle) * 11;
+        p.y = p.swirlY;
+        if (p.swirlY <= 111) {
+          p.stage = "rem_duct";
+          p.x = 355;
+          p.y = 111 + (Math.random() - 0.5) * 14;
+        }
+      }
+    } else if (p.stage === "rem_duct") {
+      p.x += 2.6 * speedFactor;
+      if (p.x >= 635) {
+        p.stage = "esp_chamber";
+        p.y = 115 + Math.random() * 115;
+      }
+    } else if (p.stage === "esp_chamber") {
+      if (p.caughtInESP) {
+        // Atraída hacia placa colectora
+        const dx = p.targetPlateX - p.x;
+        if (Math.abs(dx) > 4) {
+          p.x += Math.sign(dx) * 2.2 * speedFactor;
+          p.y += (Math.random() - 0.4) * 1.2;
+        } else {
+          // Cae por la placa hacia la tolva 2
+          p.y += 2.5 * speedFactor;
+          if (Math.random() < 0.08) {
+            sparks.push({ x: p.x, y: p.y, life: 8 });
+          }
+          if (p.y >= 268) {
+            particles.splice(i, 1);
+            continue;
+          }
+        }
+      } else {
+        // Cruza el PES (porque escapó o porque el PES está apagado)
+        p.x += 2.6 * speedFactor;
+        p.y += (158 - p.y) * 0.03;
+        if (p.x >= 880) {
+          p.stage = "outlet_duct";
+        }
+      }
+    } else if (p.stage === "outlet_duct") {
+      p.x += 2.6 * speedFactor;
+      if (p.x >= 1005) {
+        p.stage = "chimney";
+        p.x = 1005 + (Math.random() - 0.5) * 16;
+      }
+    } else if (p.stage === "chimney") {
+      p.y -= 3.2 * speedFactor;
+      if (p.y <= 62) {
+        smokePlume.push({
+          x: p.x,
+          y: 60,
+          r: COMPLIES ? 7 : 10,
+          alpha: COMPLIES ? 0.35 : 0.75
+        });
+        particles.splice(i, 1);
+        continue;
+      }
+    }
+
+    // Color de la partícula según etapa
+    if (p.caughtInCyclone) {
+      ctx.fillStyle = "#f59e0b";
+    } else if (p.stage === "chimney" && COMPLIES) {
+      ctx.fillStyle = "#a7f3d0";
+    } else {
+      ctx.fillStyle = "#38bdf8";
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Chispas electrostáticas en placas PES
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    ctx.strokeStyle = `rgba(165, 180, 252, ${s.life / 8})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 5, s.y);
+    ctx.lineTo(s.x + 5, s.y - 3);
+    ctx.stroke();
+    s.life--;
+    if (s.life <= 0) sparks.splice(i, 1);
+  }
+
+  // Pluma saliendo de la chimenea hacia el viento
+  if (frame % 4 === 0) {
+    smokePlume.push({
+      x: 1005 + (Math.random() - 0.5) * 14,
+      y: 60,
+      r: COMPLIES ? 8 : 12,
+      alpha: COMPLIES ? 0.28 : 0.65
+    });
+  }
+  for (let i = smokePlume.length - 1; i >= 0; i--) {
+    const sm = smokePlume[i];
+    sm.x += 1.4;
+    sm.y -= 0.7;
+    sm.r += 0.35;
+    sm.alpha -= 0.012;
+    if (sm.alpha <= 0) {
+      smokePlume.splice(i, 1);
+      continue;
+    }
+    ctx.fillStyle = COMPLIES
+      ? `rgba(209, 250, 229, ${sm.alpha})`
+      : `rgba(148, 163, 184, ${sm.alpha})`;
+    ctx.beginPath();
+    ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function loop() {
+  frame++;
+  drawEquipment();
+  updateAndDrawParticles();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
+"""
+
+html_animacion = (
+    html_animacion
+    .replace("__INLET_CONC__", f"{inlet_conc:.2f}")
+    .replace("__ETA_CIC__", f"{s1['efficiency_pct']:.2f}")
+    .replace("__ETA_PES__", f"{s2['esp_efficiency_on_remainder_pct']:.2f}")
+    .replace("__REM_CONC__", f"{rem2['inlet_conc_to_esp_mg_m3']:.2f}")
+    .replace("__CONC_OUT__", f"{conc_chimenea_sim:.2f}")
+    .replace("__LIMIT__", f"{standard_limit:.0f}")
+    .replace("__VEL_IN__", f"{cyc_sum['inlet_velocity_m_s']:.2f}")
+    .replace("__N_UNITS__", f"{cyc_sum['n_units']}")
+    .replace("__PES_ON__", "true" if pes_activo_sim else "false")
+    .replace("__COMPLIES__", "true" if cumple_sim else "false")
+    .replace("__BADGE_CLASS__", "ok" if cumple_sim else "bad")
+    .replace("__STATUS_TEXT__", "CUMPLE NORMA" if cumple_sim else "EXCEDE NORMA")
+)
+
+components.html(html_animacion, height=430)
 
 c_stage1, c_stage2 = st.columns(2)
 
