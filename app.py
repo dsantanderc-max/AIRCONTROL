@@ -29,6 +29,7 @@ st.set_page_config(
 st.title("CALIDAD DEL AIRE - UNIVERSIDAD NACIONAL DE COLOMBIA SEDE PALMIRA")
 st.markdown(
     "**AIRCONTROL | Programa de Ingeniería Ambiental — Parcial 2: Dimensionamiento de Sistemas de Control de Material Particulado (Grupo 4)**  \n"
+    "**Integrantes:** Luisa Maria Melo, Andres Felipe Girón y Dany Santander  \n"
     "*Docente: Prof. Germán Rueda Saa | Sistema evaluado: Etapa 1 (Multiciclón Stairmand Alta Eficiencia) + Etapa 2 (PES Seco)*"
 )
 st.divider()
