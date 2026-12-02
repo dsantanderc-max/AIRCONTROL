@@ -33,9 +33,8 @@ class ScenarioConfig:
     standard_limit_mg_m3: float = 300.0  # Dato base Parcial 2: 300 mg/m³
     o2_measured_pct: float = 8.0
     o2_ref_pct: float = 11.0
-    # Parámetros Etapa 1 (Ciclón / Multiciclón)
-    is_multicyclone: bool = True
-    cyclone_unit_diameter_m: float = 0.25
+    # Parámetros Etapa 1 (Ciclón Stairmand HE — Metodología de clase a partir de b)
+    n_cyclones: int = 1
     cyclone_inlet_velocity_m_s: float = 18.0
     remainder_dp_um: float = 0.25
     use_cyclone_precontrol: bool = True
@@ -69,7 +68,7 @@ def combine_series_efficiencies(
 
 
 def run_scenario(cfg: ScenarioConfig) -> Dict[str, object]:
-    """Ejecuta el proceso en 2 etapas: Etapa 1 (Multiciclón) -> Remanente -> Etapa 2 (PES)."""
+    """Ejecuta el proceso en 2 etapas: Etapa 1 (Ciclón) -> Remanente -> Etapa 2 (PES)."""
     flow_m3_s = (
         cfg.flow_cfm * 0.00047194745
         if cfg.flow_cfm is not None
@@ -101,7 +100,7 @@ def run_scenario(cfg: ScenarioConfig) -> Dict[str, object]:
     conc_after_cyc_mg_m3 = cfg.inlet_conc_mg_m3
     esp_input_dist = cfg.particle_size_dist
 
-    # ETAPA 1: MULTICICLÓN / CICLÓN
+    # ETAPA 1: CICLÓN STAIRMAND ALTA EFICIENCIA
     if cfg.use_cyclone_precontrol:
         cyc_inputs = CycloneDesignInputs(
             flow_m3_s=flow_m3_s,
@@ -109,8 +108,7 @@ def run_scenario(cfg: ScenarioConfig) -> Dict[str, object]:
             gas_viscosity_pa_s=mu_g,
             particle_density_kg_m3=cfg.particle_density_kg_m3,
             inlet_velocity_target_m_s=cfg.cyclone_inlet_velocity_m_s,
-            is_multicyclone=cfg.is_multicyclone,
-            unit_diameter_m=cfg.cyclone_unit_diameter_m,
+            n_cyclones=cfg.n_cyclones,
             remainder_dp_um=cfg.remainder_dp_um,
             particle_size_dist=cfg.particle_size_dist,
         )
@@ -118,7 +116,7 @@ def run_scenario(cfg: ScenarioConfig) -> Dict[str, object]:
         eta_cyc_series = cyclone_out["table"]["eta_pct"]
         eta_cyc_pct_total = float(cyclone_out["summary"]["total_efficiency_pct"])
 
-        # Condiciones de entrada a Etapa 2 = REMANENTE que escapa del multiciclón
+        # Condiciones de entrada a Etapa 2 = REMANENTE que escapa del ciclón
         conc_after_cyc_mg_m3 = cfg.inlet_conc_mg_m3 * (1.0 - eta_cyc_pct_total / 100.0)
         esp_input_dist = cyclone_out["remainder_particle_size_dist"]
 
@@ -230,7 +228,7 @@ def run_velocity_scenarios(
     base_cfg: ScenarioConfig,
     velocities_ms: Optional[List[float]] = None,
 ) -> pd.DataFrame:
-    """Evalúa los escenarios editables de velocidad de entrada [m/s]."""
+    """Evalúa los escenarios editables de velocidad de entrada [m/s] recalculando b y Dc."""
     vels = velocities_ms or [12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0, 33.0]
     rows = []
     for v in vels:
@@ -243,9 +241,9 @@ def run_velocity_scenarios(
         cyc_s = res["cyclone"]["summary"]
         rows.append(
             {
-                "Velocidad Objetivo (m/s)": float(v),
-                "N° Ciclones": cyc_s["n_units"],
-                "Velocidad Real (m/s)": round(cyc_s["inlet_velocity_m_s"], 2),
+                "Velocidad Vi (m/s)": float(v),
+                "Ancho b (m)": round(cyc_s["inlet_width_m"], 3),
+                "Diámetro Dc (m)": round(cyc_s["diameter_m"], 2),
                 "d50 (μm)": round(cyc_s["d50_um"], 2),
                 "ΔP Ciclón (Pa)": round(cyc_s["delta_p_pa"], 1),
                 "Eficiencia 1 Etapa (%)": round(res["stage_1_only_cyclone"]["efficiency_pct"], 2),
@@ -314,11 +312,11 @@ def default_scenarios(base_cfg: Optional[ScenarioConfig] = None) -> List[Scenari
     return [
         replace(
             ref,
-            name="1 Etapa: Multiciclón Stairmand HE (Solo)",
+            name="1 Etapa: Ciclón Stairmand HE (Solo)",
             use_cyclone_precontrol=True,
             use_esp=False,
             economics=ControlAlternativeEconomics(
-                name="1 Etapa: Multiciclón Stairmand HE (Solo)",
+                name="1 Etapa: Ciclón Stairmand HE (Solo)",
                 capex_usd=85000.0,
                 annual_om_usd=6000.0,
                 annual_energy_usd=4500.0,
@@ -329,11 +327,11 @@ def default_scenarios(base_cfg: Optional[ScenarioConfig] = None) -> List[Scenari
         ),
         replace(
             ref,
-            name="2 Etapas: Multiciclón + PES Seco (Serie)",
+            name="2 Etapas: Ciclón Stairmand HE + PES Seco (Serie)",
             use_cyclone_precontrol=True,
             use_esp=True,
             economics=ControlAlternativeEconomics(
-                name="2 Etapas: Multiciclón + PES Seco (Serie)",
+                name="2 Etapas: Ciclón Stairmand HE + PES Seco (Serie)",
                 capex_usd=730000.0,
                 annual_om_usd=23000.0,
                 annual_energy_usd=9500.0,

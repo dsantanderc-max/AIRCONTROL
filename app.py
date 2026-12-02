@@ -24,13 +24,13 @@ st.set_page_config(
 )
 
 # ==============================================================================
-# TÍTULO INSTITUCIONAL OBLIGATORIO
+# TÍTULO INSTITUCIONAL Y PRESENTACIÓN DEL EQUIPO
 # ==============================================================================
 st.title("CALIDAD DEL AIRE - UNIVERSIDAD NACIONAL DE COLOMBIA SEDE PALMIRA")
 st.markdown(
     "**AIRCONTROL | Programa de Ingeniería Ambiental — Parcial 2: Dimensionamiento de Sistemas de Control de Material Particulado (Grupo 4)**  \n"
     "**Integrantes:** Luisa Maria Melo, Andres Felipe Girón y Dany Santander  \n"
-    "*Docente: Prof. Germán Rueda Saa | Sistema evaluado: Etapa 1 (Multiciclón Stairmand Alta Eficiencia) + Etapa 2 (PES Seco)*"
+    "*Docente: Prof. Germán Rueda Saa | Sistema evaluado: Etapa 1 (Ciclón Stairmand Alta Eficiencia) + Etapa 2 (PES Seco)*"
 )
 st.divider()
 
@@ -110,43 +110,41 @@ with col_in2:
 st.divider()
 
 # ==============================================================================
-# PASO 2: ETAPA 1 — DIMENSIONAMIENTO DEL MULTICICLÓN STAIRMAND ALTA EFICIENCIA
+# PASO 2: ETAPA 1 — DIMENSIONAMIENTO DEL CICLÓN (METODOLOGÍA DE CLASE A PARTIR DE b)
 # ==============================================================================
-st.header("Paso 2. Etapa 1: Dimensionamiento del Multiciclón (Stairmand Alta Eficiencia)")
+st.header("Paso 2. Etapa 1: Dimensionamiento del Ciclón (Stairmand Alta Eficiencia)")
 
-with st.expander("Metodología y Ecuaciones — Paso 2 (Geometría Stairmand HE, Lapple y Caída de Presión)", expanded=True):
+with st.expander("Metodología y Ecuaciones — Paso 2 (Cálculo a partir del Ancho de Entrada b)", expanded=True):
     st.markdown(
         r"""
-        1. **Proporciones geométricas Stairmand Alta Eficiencia** (en función del diámetro individual $D_c$):
-           $a = 0,5 D_c$, $b = 0,2 D_c$, $D_e = 0,5 D_c$, $S = 0,5 D_c$, $h_{\text{cil}} = 1,5 D_c$, $H_{\text{total}} = 4,0 D_c$, $B_d = 0,375 D_c$.
-        2. **Número de unidades en paralelo ($N_c$) y velocidad real de entrada ($V_i$):**
-           $$N_c = \left\lceil \frac{Q}{V_{i,\text{obj}} \cdot (a \cdot b)} \right\rceil \qquad ; \qquad V_{i,\text{real}} = \frac{Q}{N_c \cdot (a \cdot b)}$$
+        1. **Cálculo directo del ancho de entrada ($b$)** a partir del caudal por unidad ($Q_{\text{unidad}} = Q / N_c$), la velocidad de entrada ($V_i$) y la relación de aspecto Stairmand Alta Eficiencia ($a/b = 0,50 / 0,20 = 2,5$):
+           $$A_{\text{entrada}} = \frac{Q / N_c}{V_i} = a \cdot b = 2,5\,b^2 \qquad \Longrightarrow \qquad b = \sqrt{\frac{Q / N_c}{2,5 \cdot V_i}}$$
+        2. **Determinación de las demás dimensiones geométricas en función de $b$ (y $D_c = 5b$):**
+           $$D_c = 5b \quad ; \quad a = 2,5b \quad ; \quad D_e = 2,5b \quad ; \quad S = 2,5b \quad ; \quad h_{\text{cil}} = 7,5b \quad ; \quad H_{\text{total}} = 20b \quad ; \quad B_d = 1,875b$$
         3. **Diámetro de corte ($d_{50}$) y eficiencia fraccional (Modelo de Lapple, $N_e = 5,5$ vueltas):**
-           $$d_{50} = \sqrt{\frac{9\,\mu_g\,b}{2\pi\,N_e\,V_{i,\text{real}}\,(\rho_p - \rho_g)}} \qquad ; \qquad \eta_{i,\text{cic}} = \frac{1}{1 + (d_{50}/d_{pi})^2} \qquad ; \qquad \eta_{T,\text{cic}} = \sum f_{i,0}\,\eta_{i,\text{cic}}$$
+           $$d_{50} = \sqrt{\frac{9\,\mu_g\,b}{2\pi\,N_e\,V_i\,(\rho_p - \rho_g)}} \qquad ; \qquad \eta_{i,\text{cic}} = \frac{1}{1 + (d_{50}/d_{pi})^2} \qquad ; \qquad \eta_{T,\text{cic}} = \sum f_{i,0}\,\eta_{i,\text{cic}}$$
         4. **Caída de presión (Shepherd y Lapple, $K = 16\frac{ab}{D_e^2} = 6,4$):**
-           $$\Delta P_{\text{cic}} = \frac{1}{2}\,K\,\rho_g\,V_{i,\text{real}}^2\quad [\text{Pa}]$$
+           $$\Delta P_{\text{cic}} = \frac{1}{2}\,K\,\rho_g\,V_i^2\quad [\text{Pa}]$$
         """
     )
 
-c_cyc1, c_cyc2, c_cyc3 = st.columns(3)
+c_cyc1, c_cyc2 = st.columns(2)
 with c_cyc1:
-    cyc_mode = st.selectbox(
-        "Configuración de ciclón",
-        options=["Multiciclón en paralelo (Recomendado)", "Ciclón convencional único (1 unidad)"],
-        index=0,
+    n_cyclones = st.number_input(
+        "Número de ciclones en paralelo (Nc) [1 = Ciclón convencional único]",
+        min_value=1,
+        max_value=12,
+        value=1,
+        step=1,
     )
-    is_multicyclone = "Multiciclón" in cyc_mode
 with c_cyc2:
-    unit_diameter_m = st.number_input(
-        "Diámetro individual Dc [m] (solo Multiciclón)",
-        min_value=0.10,
-        max_value=2.00,
-        value=0.25,
-        step=0.05,
-        disabled=not is_multicyclone,
+    inlet_vel_ms = st.slider(
+        "Velocidad de entrada de diseño Vi [m/s]",
+        min_value=10.0,
+        max_value=35.0,
+        value=18.0,
+        step=1.0,
     )
-with c_cyc3:
-    inlet_vel_ms = st.slider("Velocidad de entrada objetivo Vi [m/s]", min_value=10.0, max_value=35.0, value=18.0, step=1.0)
 
 st.divider()
 
@@ -158,7 +156,7 @@ st.header("Paso 3. Balance de Masa Remanente y Etapa 2: Precipitador Electrostá
 with st.expander("Metodología y Ecuaciones — Paso 3 y Etapa 2 (Transición Remanente y Deutsch-Anderson)", expanded=True):
     st.markdown(
         r"""
-        1. **Condiciones de entrada a la Etapa 2 (Remanente no capturado por el Multiciclón):**
+        1. **Condiciones de entrada a la Etapa 2 (Remanente no capturado por el Ciclón):**
            $$C_{\text{in, PES}} = C_{\text{in}}\,(1 - \eta_{T,\text{cic}}) \qquad ; \qquad \dot{m}_{\text{rem,1}} = \dot{m}_{\text{in}}\,(1 - \eta_{T,\text{cic}}) \qquad ; \qquad f_{i,\text{PES}} = \frac{f_{i,0}\,(1 - \eta_{i,\text{cic}})}{1 - \eta_{T,\text{cic}}}$$
         2. **Dimensionamiento geométrico y eléctrico del PES (Tema 6A):**
            $$A_r = A_{\text{esp}}\left(\frac{Q_{\text{cfm}}}{1000}\right) \quad ; \quad N_p = \left\lceil \frac{A_r}{H \cdot L} \right\rceil \quad ; \quad V_g = \frac{Q_{\text{placa}}}{(S/2)\,H} \in [1, 20]\ \text{pie/s} \quad ; \quad V = \frac{P}{I} \in [40, 50]\ \text{kV}$$
@@ -184,7 +182,7 @@ charge_p = dielectric_charge_factor(d_diel)
 
 # Ejecutar escenario activo completo
 active_cfg = ScenarioConfig(
-    name="Sistema 2 Etapas (Multiciclón + PES)",
+    name="Sistema 2 Etapas (Ciclón Stairmand HE + PES)",
     flow_m3_s=flow_m3_s,
     temp_c=temp_c,
     pressure_atm=pressure_atm,
@@ -195,8 +193,7 @@ active_cfg = ScenarioConfig(
     standard_limit_mg_m3=standard_limit,
     o2_measured_pct=o2_meas,
     o2_ref_pct=o2_ref,
-    is_multicyclone=is_multicyclone,
-    cyclone_unit_diameter_m=unit_diameter_m,
+    n_cyclones=int(n_cyclones),
     cyclone_inlet_velocity_m_s=inlet_vel_ms,
     remainder_dp_um=remainder_dp_um,
     use_cyclone_precontrol=True,
@@ -210,7 +207,7 @@ active_cfg = ScenarioConfig(
     esp_charge_factor_p=charge_p,
     particle_size_dist=particle_size_list,
     economics=ControlAlternativeEconomics(
-        name="2 Etapas: Multiciclón + PES Seco (Serie)",
+        name="2 Etapas: Ciclón Stairmand HE + PES Seco (Serie)",
         capex_usd=730000.0,
         annual_om_usd=23000.0,
         annual_energy_usd=9500.0,
@@ -232,29 +229,33 @@ st.subheader("3.1 Resultados del Dimensionamiento y Balance de Masa Remanente")
 r_col1, r_col2, r_col3 = st.columns(3)
 
 with r_col1:
-    st.markdown("**Gas y Geometría Multiciclón (Etapa 1)**")
+    st.markdown("**Gas y Geometría del Ciclón (Etapa 1)**")
     st.dataframe(
         pd.DataFrame(
             {
                 "Parámetro": [
                     "Densidad gas húmedo (ρ_g)",
                     "Viscosidad dinámica (μ_g)",
-                    "N° unidades en paralelo (Nc)",
-                    "Diámetro cuerpo (Dc)",
-                    "Entrada (a × b)",
-                    "Salida gas (De) / Altura (Hc)",
-                    "Velocidad real entrada (Vi)",
+                    "Unidades en paralelo (Nc)",
+                    "1. Ancho de entrada (b)",
+                    "2. Altura de entrada (a = 2,5b)",
+                    "3. Diámetro cuerpo (Dc = 5b)",
+                    "4. Salida gas (De) / Vortex (S)",
+                    "5. Alt. cil (h_cil) / Total (H)",
+                    "6. Descarga sólidos (Bd)",
                     "Diámetro de corte (d50)",
                     "Caída de presión (ΔP)",
                 ],
                 "Valor": [
                     f"{gas['rho_wet_kg_m3']:.4f} kg/m³",
                     f"{gas['viscosity_pa_s']:.3e} Pa·s",
-                    f"{cyc_sum['n_units']} unidades",
+                    f"{cyc_sum['n_units']} unidad(es)",
+                    f"{cyc_sum['inlet_width_m']:.3f} m",
+                    f"{cyc_sum['inlet_height_m']:.3f} m",
                     f"{cyc_sum['diameter_m']:.3f} m",
-                    f"{cyc_sum['inlet_height_m']:.3f} × {cyc_sum['inlet_width_m']:.3f} m",
-                    f"{cyc_sum['outlet_duct_diameter_m']:.3f} m / {cyc_sum['total_height_m']:.2f} m",
-                    f"{cyc_sum['inlet_velocity_m_s']:.2f} m/s",
+                    f"{cyc_sum['outlet_duct_diameter_m']:.3f} m / {cyc_sum['vortex_finder_m']:.3f} m",
+                    f"{cyc_sum['cylinder_height_m']:.2f} m / {cyc_sum['total_height_m']:.2f} m",
+                    f"{cyc_sum['solids_discharge_m']:.3f} m",
                     f"{cyc_sum['d50_um']:.2f} μm",
                     f"{cyc_sum['delta_p_pa']:.1f} Pa",
                 ],
@@ -271,7 +272,7 @@ with r_col2:
             {
                 "Corriente": [
                     "1. Entrada Gas Crudo (Etapa 1)",
-                    "2. Capturado en Multiciclón",
+                    "2. Capturado en Ciclón",
                     "3. Remanente Etapa 1 -> Entrada PES",
                     "4. Capturado en PES Seco",
                     "5. Emisión Remanente Final",
@@ -332,7 +333,7 @@ with st.expander("Ver tabla detallada por tamaño de partícula (Fracción inici
         columns={
             "dp_um": "Dp (μm)",
             "mass_pct": "% Masa Inicial",
-            "eta_pct": "η Multiciclón (%)",
+            "eta_pct": "η Ciclón (%)",
             "rem_norm_to_esp_pct": "% Masa Remanente -> PES",
         }
     )
@@ -352,7 +353,7 @@ with st.expander("Ver tabla detallada por tamaño de partícula (Fracción inici
             {
                 "Dp (μm)": "{:.2f}",
                 "% Masa Inicial": "{:.2f}",
-                "η Multiciclón (%)": "{:.2f}",
+                "η Ciclón (%)": "{:.2f}",
                 "% Masa Remanente -> PES": "{:.2f}",
                 "Factor Kc": "{:.3f}",
                 "Vel. Migración W (m/s)": "{:.5f}",
@@ -367,15 +368,15 @@ with st.expander("Ver tabla detallada por tamaño de partícula (Fracción inici
 st.divider()
 
 # ==============================================================================
-# PASO 4: PROCESO EN 2 ETAPAS (1 ETAPA vs 2 ETAPAS)
+# PASO 4: PROCESO EN 2 ETAPAS (1 ETAPA vs 2 ETAPAS) + ANIMACIÓN EN TIEMPO REAL
 # ==============================================================================
-st.header("Paso 4. Comparación del Proceso: 1 Etapa (Solo Ciclón) vs. 2 Etapas (Multiciclón + PES)")
+st.header("Paso 4. Comparación del Proceso: 1 Etapa (Solo Ciclón) vs. 2 Etapas (Ciclón + PES)")
 
 with st.expander("Metodología y Ecuaciones — Paso 4 (Eficiencia Global en Serie y Cumplimiento)", expanded=True):
     st.markdown(
         r"""
-        * **Proceso en 1 Etapa (Solo Multiciclón):** $C_{\text{salida, 1}} = C_{\text{in}}\,(1 - \eta_{T,\text{cic}})$.
-        * **Proceso en 2 Etapas (Multiciclón + PES Seco en serie):**
+        * **Proceso en 1 Etapa (Solo Ciclón):** $C_{\text{salida, 1}} = C_{\text{in}}\,(1 - \eta_{T,\text{cic}})$.
+        * **Proceso en 2 Etapas (Ciclón Stairmand HE + PES Seco en serie):**
           $$\eta_{\text{global}} = 1 - (1 - \eta_{T,\text{cic}})(1 - \eta_{T,\text{PES}}) \qquad ; \qquad C_{\text{salida, 2}} = C_{\text{in}}\,(1 - \eta_{\text{global}}) \le \text{Estándar}$$
         """
     )
@@ -386,19 +387,18 @@ rem2 = res["remainder_entering_stage_2"]
 
 st.info(
     f"**Diagrama del Proceso en 2 Etapas:**  \n"
-    f"`Gas Crudo ({inlet_conc:.1f} mg/m³)` ➔ **[ETAPA 1: Multiciclón | η = {s1['efficiency_pct']:.2f}%]** ➔ "
+    f"`Gas Crudo ({inlet_conc:.1f} mg/m³)` ➔ **[ETAPA 1: Ciclón Stairmand HE | η = {s1['efficiency_pct']:.2f}%]** ➔ "
     f"`Gas Remanente ({rem2['inlet_conc_to_esp_mg_m3']:.2f} mg/m³)` ➔ **[ETAPA 2: PES Seco | η = {s2['esp_efficiency_on_remainder_pct']:.2f}%]** ➔ "
     f"`Salida Final ({s2['final_outlet_conc_mg_m3']:.2f} mg/m³)`"
 )
-# ==============================================================================
-# ANIMACIÓN INDUSTRIAL EN TIEMPO REAL (VISTA EXTERNA E INTERNA DEL PROCESO)
-# ==============================================================================
+
+# Simulación visual animada de la planta industrial
 st.subheader("Simulación Visual del Proceso Industrial en Tiempo Real")
 vista_sim = st.radio(
     "Selecciona qué configuración deseas ver funcionando en la planta:",
     options=[
-        "Proceso Completo en 2 Etapas (Multiciclón + PES Seco)",
-        "Proceso en 1 Etapa (Solo Multiciclón — PES Apagado)",
+        "Proceso Completo en 2 Etapas (Ciclón + PES Seco)",
+        "Proceso en 1 Etapa (Solo Ciclón — PES Apagado)",
     ],
     horizontal=True,
 )
@@ -424,9 +424,7 @@ html_animacion = """
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
     gap: 10px; margin-bottom: 8px; font-size: 13px; padding: 0 6px;
   }
-  .badge {
-    padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 12px;
-  }
+  .badge { padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; }
   .ok { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
   .bad { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; }
   .dots { display: flex; gap: 14px; align-items: center; color: #cbd5e1; }
@@ -457,9 +455,9 @@ const INLET_CONC = __INLET_CONC__;
 const ETA_CIC = __ETA_CIC__ / 100.0;
 const ETA_PES = __ETA_PES__ / 100.0;
 const REM_CONC = __REM_CONC__;
-const OUT_CONC = __CONC_OUT__;
 const VEL_IN = __VEL_IN__;
 const N_UNITS = __N_UNITS__;
+const DC_M = __DC_M__;
 const PES_ON = __PES_ON__;
 const COMPLIES = __COMPLIES__;
 
@@ -468,7 +466,6 @@ const sparks = [];
 const smokePlume = [];
 let frame = 0;
 
-// Cantidad de partículas proporcional a la concentración de entrada
 const targetCount = Math.min(180, Math.max(45, Math.round(INLET_CONC / 7)));
 const speedFactor = Math.max(0.7, Math.min(2.2, VEL_IN / 18.0));
 
@@ -486,13 +483,11 @@ function spawnParticle() {
     caughtInCyclone,
     caughtInESP,
     radius: caughtInCyclone ? (3.5 + Math.random() * 2.0) : (2.0 + Math.random() * 1.2),
-    targetPlateX: 685 + Math.floor(Math.random() * 4) * 48,
-    alpha: 0.95
+    targetPlateX: 685 + Math.floor(Math.random() * 4) * 48
   });
 }
 
 function drawEquipment() {
-  // Cielo y suelo industrial
   ctx.fillStyle = "#0b1120";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#1e293b";
@@ -506,7 +501,6 @@ function drawEquipment() {
   ctx.roundRect(22, 95, 115, 223, 8);
   ctx.fill(); ctx.stroke();
 
-  // Fuego interno de caldera
   const glow = 0.65 + 0.25 * Math.sin(frame * 0.12);
   ctx.fillStyle = `rgba(249, 115, 22, ${glow})`;
   ctx.beginPath();
@@ -524,7 +518,7 @@ function drawEquipment() {
   ctx.font = "bold 12px Segoe UI";
   ctx.fillText(`${INLET_CONC.toFixed(0)} mg/m³`, 80, 162);
 
-  // Ducto entrada -> Multiciclón
+  // Ducto entrada -> Ciclón
   ctx.fillStyle = "#1e293b";
   ctx.fillRect(137, 112, 148, 26);
   ctx.strokeRect(137, 112, 148, 26);
@@ -532,7 +526,7 @@ function drawEquipment() {
   ctx.font = "11px Segoe UI";
   ctx.fillText(`Vi = ${VEL_IN.toFixed(1)} m/s`, 210, 104);
 
-  // 2. ETAPA 1: MULTICICLÓN (Corte transparente)
+  // 2. ETAPA 1: CICLÓN STAIRMAND HE
   ctx.fillStyle = "rgba(30, 41, 59, 0.92)";
   ctx.strokeStyle = "#38bdf8";
   ctx.lineWidth = 2;
@@ -546,17 +540,15 @@ function drawEquipment() {
   ctx.closePath();
   ctx.fill(); ctx.stroke();
 
-  // Tubo central de salida de gas (Vortex Finder)
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(334, 72, 32, 72);
   ctx.strokeStyle = "#94a3b8";
   ctx.strokeRect(334, 72, 32, 72);
 
-  // Tolva 1 (Polvo grueso capturado)
+  // Tolva 1
   ctx.fillStyle = "#1e293b";
   ctx.fillRect(315, 262, 70, 56);
   ctx.strokeRect(315, 262, 70, 56);
-  // Montaña de polvo grueso
   ctx.fillStyle = "#d97706";
   ctx.beginPath();
   ctx.moveTo(318, 316);
@@ -568,10 +560,10 @@ function drawEquipment() {
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 13px Segoe UI";
-  ctx.fillText("2. MULTICICLÓN", 350, 42);
+  ctx.fillText("2. CICLÓN STAIRMAND HE", 350, 42);
   ctx.font = "11px Segoe UI";
   ctx.fillStyle = "#38bdf8";
-  ctx.fillText(`${N_UNITS} ciclones | η = ${(ETA_CIC*100).toFixed(1)}%`, 350, 58);
+  ctx.fillText(`Nc=${N_UNITS} | Dc=${DC_M.toFixed(2)}m | η=${(ETA_CIC*100).toFixed(1)}%`, 350, 58);
 
   // Ducto de Remanente (Etapa 1 -> Etapa 2)
   ctx.fillStyle = "#1e293b";
@@ -600,7 +592,6 @@ function drawEquipment() {
   ctx.roundRect(630, 85, 250, 175, 8);
   ctx.fill(); ctx.stroke();
 
-  // Placas colectoras verticales y campo eléctrico
   for (let i = 0; i < 4; i++) {
     const px = 685 + i * 48;
     ctx.fillStyle = PES_ON ? "#94a3b8" : "#475569";
@@ -612,7 +603,6 @@ function drawEquipment() {
     }
   }
 
-  // Tolva 2 (Polvo fino capturado en PES)
   ctx.fillStyle = "#1e293b";
   ctx.strokeStyle = "#64748b";
   ctx.beginPath();
@@ -682,7 +672,6 @@ function updateAndDrawParticles() {
     } else if (p.stage === "cyclone_swirl") {
       p.angle += 0.22 * speedFactor;
       if (p.caughtInCyclone) {
-        // Espiral descendente hacia las paredes y la tolva 1
         p.swirlY += 1.6 * speedFactor;
         const coneFactor = Math.max(0.35, 1 - (p.swirlY - 110) / 190);
         p.x = 350 + Math.cos(p.angle) * (54 * coneFactor);
@@ -692,7 +681,6 @@ function updateAndDrawParticles() {
           continue;
         }
       } else {
-        // Partícula fina sube por el vórtice central hacia el ducto de remanente
         p.swirlY -= 1.1 * speedFactor;
         p.x = 350 + Math.cos(p.angle) * 11;
         p.y = p.swirlY;
@@ -710,29 +698,22 @@ function updateAndDrawParticles() {
       }
     } else if (p.stage === "esp_chamber") {
       if (p.caughtInESP) {
-        // Atraída hacia placa colectora
         const dx = p.targetPlateX - p.x;
         if (Math.abs(dx) > 4) {
           p.x += Math.sign(dx) * 2.2 * speedFactor;
           p.y += (Math.random() - 0.4) * 1.2;
         } else {
-          // Cae por la placa hacia la tolva 2
           p.y += 2.5 * speedFactor;
-          if (Math.random() < 0.08) {
-            sparks.push({ x: p.x, y: p.y, life: 8 });
-          }
+          if (Math.random() < 0.08) sparks.push({ x: p.x, y: p.y, life: 8 });
           if (p.y >= 268) {
             particles.splice(i, 1);
             continue;
           }
         }
       } else {
-        // Cruza el PES (porque escapó o porque el PES está apagado)
         p.x += 2.6 * speedFactor;
         p.y += (158 - p.y) * 0.03;
-        if (p.x >= 880) {
-          p.stage = "outlet_duct";
-        }
+        if (p.x >= 880) p.stage = "outlet_duct";
       }
     } else if (p.stage === "outlet_duct") {
       p.x += 2.6 * speedFactor;
@@ -754,7 +735,6 @@ function updateAndDrawParticles() {
       }
     }
 
-    // Color de la partícula según etapa
     if (p.caughtInCyclone) {
       ctx.fillStyle = "#f59e0b";
     } else if (p.stage === "chimney" && COMPLIES) {
@@ -767,7 +747,6 @@ function updateAndDrawParticles() {
     ctx.fill();
   }
 
-  // Chispas electrostáticas en placas PES
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
     ctx.strokeStyle = `rgba(165, 180, 252, ${s.life / 8})`;
@@ -780,7 +759,6 @@ function updateAndDrawParticles() {
     if (s.life <= 0) sparks.splice(i, 1);
   }
 
-  // Pluma saliendo de la chimenea hacia el viento
   if (frame % 4 === 0) {
     smokePlume.push({
       x: 1005 + (Math.random() - 0.5) * 14,
@@ -830,6 +808,7 @@ html_animacion = (
     .replace("__LIMIT__", f"{standard_limit:.0f}")
     .replace("__VEL_IN__", f"{cyc_sum['inlet_velocity_m_s']:.2f}")
     .replace("__N_UNITS__", f"{cyc_sum['n_units']}")
+    .replace("__DC_M__", f"{cyc_sum['diameter_m']:.2f}")
     .replace("__PES_ON__", "true" if pes_activo_sim else "false")
     .replace("__COMPLIES__", "true" if cumple_sim else "false")
     .replace("__BADGE_CLASS__", "ok" if cumple_sim else "bad")
@@ -841,7 +820,7 @@ components.html(html_animacion, height=430)
 c_stage1, c_stage2 = st.columns(2)
 
 with c_stage1:
-    st.subheader("Alternativa A: Proceso en 1 Etapa (Solo Multiciclón)")
+    st.subheader("Alternativa A: Proceso en 1 Etapa (Solo Ciclón)")
     st.metric("Eficiencia Total (1 Etapa)", f"{s1['efficiency_pct']:.2f} %")
     st.metric("Concentración de Salida", f"{s1['outlet_conc_mg_m3']:.2f} mg/m³")
     st.metric("Caída de Presión", f"{s1['delta_p_pa']:.1f} Pa")
@@ -854,7 +833,7 @@ with c_stage1:
         )
 
 with c_stage2:
-    st.subheader("Alternativa B: Proceso en 2 Etapas (Multiciclón + PES Seco)")
+    st.subheader("Alternativa B: Proceso en 2 Etapas (Ciclón + PES Seco)")
     st.metric("Eficiencia Global (2 Etapas)", f"{s2['global_efficiency_pct']:.2f} %")
     st.metric("Concentración Final de Salida", f"{s2['final_outlet_conc_mg_m3']:.2f} mg/m³")
     st.metric("Caída de Presión Total (Cic + PES)", f"{s1['delta_p_pa'] + 249.1:.1f} Pa")
@@ -874,7 +853,7 @@ fig_frac.add_trace(
         x=res["cyclone"]["table"]["dp_um"],
         y=res["cyclone"]["table"]["eta_pct"],
         mode="lines+markers",
-        name="Etapa 1: Multiciclón (%)",
+        name="Etapa 1: Ciclón Stairmand HE (%)",
     )
 )
 fig_frac.add_trace(
@@ -908,7 +887,7 @@ st.header("Paso 5. Evaluación de Escenarios Operacionales Editables")
 with st.expander("Metodología y Ecuaciones — Paso 5 (Sensibilidad a Velocidad de Entrada y Temperatura)", expanded=True):
     st.markdown(
         r"""
-        1. **Variación de velocidad de entrada ($V_i$):** Al aumentar $V_i$ disminuye $d_{50}$ (mejora $\eta_{\text{cic}}$), pero la caída de presión crece cuadráticamente ($\Delta P \propto V_i^2$). Por encima de $25\text{--}27\text{ m/s}$ existe riesgo práctico de re-arrastre (*saltation*) y erosión por ceniza de carbón.
+        1. **Variación de velocidad de entrada ($V_i$):** Al aumentar $V_i$ se requiere un ancho de entrada $b$ menor ($b \propto 1/\sqrt{V_i}$), disminuyendo el diámetro de corte $d_{50}$ (mejora $\eta_{\text{cic}}$), pero la caída de presión crece cuadráticamente ($\Delta P \propto V_i^2$). Por encima de $25\text{--}27\text{ m/s}$ existe riesgo práctico de re-arrastre (*saltation*) y erosión por ceniza de carbón.
         2. **Variación de temperatura ($T$):** Al incrementar $T$ aumenta la viscosidad del gas ($\mu_g$), reduciendo tanto la eficiencia del ciclón ($d_{50} \propto \sqrt{\mu_g}$) como la velocidad de migración en el PES ($W \propto 1/\mu_g$). A $1.000^\circ\text{C}$ se requiere enfriamiento previo por límites metalúrgicos ($>450^\circ\text{C}$) y ruptura dieléctrica del gas.
         """
     )
@@ -931,7 +910,7 @@ with esc_col1:
         fig_v = go.Figure()
         fig_v.add_trace(
             go.Scatter(
-                x=df_vel_res["Velocidad Objetivo (m/s)"],
+                x=df_vel_res["Velocidad Vi (m/s)"],
                 y=df_vel_res["Eficiencia 1 Etapa (%)"],
                 mode="lines+markers",
                 name="η 1 Etapa (%)",
@@ -940,7 +919,7 @@ with esc_col1:
         )
         fig_v.add_trace(
             go.Scatter(
-                x=df_vel_res["Velocidad Objetivo (m/s)"],
+                x=df_vel_res["Velocidad Vi (m/s)"],
                 y=df_vel_res["Eficiencia Global 2 Etapas (%)"],
                 mode="lines+markers",
                 name="η 2 Etapas (%)",
@@ -949,7 +928,7 @@ with esc_col1:
         )
         fig_v.add_trace(
             go.Scatter(
-                x=df_vel_res["Velocidad Objetivo (m/s)"],
+                x=df_vel_res["Velocidad Vi (m/s)"],
                 y=df_vel_res["ΔP Ciclón (Pa)"],
                 mode="lines+markers",
                 name="ΔP Ciclón (Pa)",
@@ -959,7 +938,7 @@ with esc_col1:
         )
         fig_v.update_layout(
             title="Sensibilidad a la Velocidad: Eficiencia y Caída de Presión",
-            xaxis=dict(title="Velocidad de Entrada (m/s)"),
+            xaxis=dict(title="Velocidad de Entrada Vi (m/s)"),
             yaxis=dict(title="Eficiencia (%)", range=[0, 105]),
             yaxis2=dict(title="Caída de Presión (Pa)", overlaying="y", side="right"),
             height=380,
@@ -1015,8 +994,8 @@ st.header("Paso 6. Análisis Técnico, Limitaciones y Exportación a Excel")
 
 st.markdown(
     """
-    * **Selección de configuración:** El **sistema en 2 etapas (Multiciclón Stairmand HE + PES Seco)** es la configuración recomendada. Dado que el $62\\%$ de la masa del polvo de carbón bituminoso tiene diámetros $\\le 3\\ \\mu\\text{m}$ y baja densidad ($900\\ \\text{kg/m}^3$), el multiciclón por sí solo (1 etapa) no alcanza a cumplir el estándar de $300\\ \\text{mg/m}^3$, pero retiene la fracción gruesa y reduce la carga de entrada al PES.
-    * **Condición recomendada de operación:** Velocidad de entrada al multiciclón entre **$18\\text{ y }21\\ \\text{m/s}$** (equilibrio entre eficiencia de corte y caída de presión sin *saltation*) y temperatura de operación por debajo de **$300\\text{--}400^\\circ\\text{C}$** (requiriendo intercambiador de calor o dilución si los gases salen a $1.000^\\circ\\text{C}$).
+    * **Selección de configuración:** El **sistema en 2 etapas (Ciclón Stairmand HE + PES Seco)** es la configuración recomendada. Dado que el $62\\%$ de la masa del polvo de carbón bituminoso tiene diámetros $\\le 3\\ \\mu\\text{m}$ y baja densidad ($900\\ \\text{kg/m}^3$), un ciclón convencional único ($b = 0,516\\ \\text{m}$, $D_c = 2,58\\ \\text{m}$, $d_{50} = 13,3\\ \\mu\\text{m}$) por sí solo no alcanza a cumplir el estándar de $300\\ \\text{mg/m}^3$, pero retiene la fracción gruesa y protege el PES aguas abajo.
+    * **Condición recomendada de operación:** Velocidad de entrada al ciclón entre **$18\\text{ y }21\\ \\text{m/s}$** (equilibrio entre eficiencia de corte y caída de presión sin *saltation*) y temperatura de operación por debajo de **$300\\text{--}400^\\circ\\text{C}$** (requiriendo intercambiador de calor o dilución si los gases salen a $1.000^\\circ\\text{C}$).
     """
 )
 

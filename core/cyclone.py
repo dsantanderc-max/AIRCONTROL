@@ -4,33 +4,31 @@ import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
 PI_UM_TO_M: float = 1.0e-6
 
-# Proporciones geométricas de referencia tipo Stairmand (alta eficiencia)
+# Proporciones geométricas estándar tipo Stairmand Alta Eficiencia (en función de Dc)
 STAIRMAND_HE_RATIOS: Dict[str, float] = {
-    "a_over_d": 0.50,    # Altura de entrada / diámetro del cuerpo
-    "b_over_d": 0.20,    # Ancho de entrada / diámetro del cuerpo
-    "s_over_d": 0.50,    # Profundidad del tubo de salida / diámetro
-    "h_over_d": 4.00,    # Altura total del ciclón / diámetro
-    "l_over_d": 1.50,    # Altura del cilindro / diámetro
-    "d_e_over_d": 0.50,  # Diámetro del ducto de salida de gas / diámetro
-    "b_d_over_d": 0.375, # Diámetro de descarga de sólidos / diámetro
+    "a_over_d": 0.50,     # Altura de entrada (a = 0.5 Dc = 2.5 b)
+    "b_over_d": 0.20,     # Ancho de entrada (b = 0.2 Dc)
+    "s_over_d": 0.50,     # Longitud tubo salida / vortex finder (S = 0.5 Dc = 2.5 b)
+    "h_over_d": 4.00,     # Altura total del ciclón (H = 4.0 Dc = 20 b)
+    "l_over_d": 1.50,     # Altura de la sección cilíndrica (h_cil = 1.5 Dc = 7.5 b)
+    "d_e_over_d": 0.50,   # Diámetro ducto salida de gas (De = 0.5 Dc = 2.5 b)
+    "b_d_over_d": 0.375,  # Diámetro descarga de sólidos (Bd = 0.375 Dc = 1.875 b)
 }
 
 
 @dataclass
 class CycloneDesignInputs:
-    flow_m3_s: float  # Caudal volumétrico a condiciones de operación [m³/s]
+    flow_m3_s: float  # Caudal volumétrico total a condiciones de operación [m³/s]
     gas_density_kg_m3: float  # Densidad del gas [kg/m³]
     gas_viscosity_pa_s: float  # Viscosidad dinámica del gas [Pa*s = kg/(m*s)]
     particle_density_kg_m3: float  # Densidad real de la partícula [kg/m³]
-    inlet_velocity_target_m_s: float = 18.0  # Velocidad de entrada objetivo [m/s]
+    inlet_velocity_target_m_s: float = 18.0  # Velocidad de entrada de diseño Vi [m/s]
     config_type: str = "Stairmand HE"
-    is_multicyclone: bool = True  # True: multiciclón en paralelo; False: ciclón único
-    unit_diameter_m: float = 0.25  # Diámetro individual de cada unidad en multiciclón [m]
+    n_cyclones: int = 1  # Número de ciclones en paralelo (1 = ciclón convencional único)
     remainder_dp_um: float = 0.25  # Dp asignado al remanente inicial si % Masa < 100%
     particle_size_dist: Optional[List[Tuple[float, float]]] = None
 
@@ -51,13 +49,12 @@ class CycloneDesignInputs:
 
 
 def cyclone_cut_diameter_um(
-    diameter_m: float,
+    inlet_width_b_m: float,
     inlet_velocity_m_s: float,
     gas_viscosity_pa_s: float,
     particle_density_kg_m3: float,
     gas_density_kg_m3: float,
     n_turns: float = 5.5,
-    b_over_d: float = 0.20,
 ) -> float:
     """
     Diámetro de corte d50 [µm] (modelo de Lapple):
@@ -66,12 +63,11 @@ def cyclone_cut_diameter_um(
     delta_rho = particle_density_kg_m3 - gas_density_kg_m3
     if delta_rho <= 0:
         raise ValueError("La densidad de la partícula debe superar la densidad del gas.")
-    if inlet_velocity_m_s <= 0 or gas_viscosity_pa_s <= 0 or diameter_m <= 0:
-        raise ValueError("Velocidad, viscosidad y diámetro deben ser mayores que cero.")
+    if inlet_velocity_m_s <= 0 or gas_viscosity_pa_s <= 0 or inlet_width_b_m <= 0:
+        raise ValueError("Velocidad, viscosidad y ancho b deben ser mayores que cero.")
 
-    b_m = b_over_d * diameter_m
     d50_m = math.sqrt(
-        (9.0 * gas_viscosity_pa_s * b_m)
+        (9.0 * gas_viscosity_pa_s * inlet_width_b_m)
         / (2.0 * math.pi * n_turns * inlet_velocity_m_s * delta_rho)
     )
     return d50_m / PI_UM_TO_M
@@ -94,39 +90,44 @@ def lapple_fractional_efficiency(dp_um: float, d50_um: float) -> float:
 
 
 def dimension_cyclone(inputs: CycloneDesignInputs) -> Dict[str, object]:
-    """Calcula geometría, número de unidades, caída de presión, eficiencias y remanente."""
+    """
+    Dimensiona el ciclón siguiendo la metodología de clase:
+    1. Calcula el área de entrada por unidad Ai = (Q / Nc) / Vi
+    2. Calcula el ancho de entrada b = sqrt(Ai / (a/b)) = sqrt((Q / Nc) / (2.5 * Vi))
+    3. Deriva el diámetro del cuerpo Dc = 5*b y todas las demás dimensiones geométricas.
+    """
     if inputs.flow_m3_s <= 0 or inputs.inlet_velocity_target_m_s <= 0:
         raise ValueError("Caudal y velocidad de entrada deben ser mayores que cero.")
 
-    a_over_d = STAIRMAND_HE_RATIOS["a_over_d"]
-    b_over_d = STAIRMAND_HE_RATIOS["b_over_d"]
+    n_units = max(1, int(inputs.n_cyclones))
+    unit_flow_m3_s = inputs.flow_m3_s / n_units
 
-    if inputs.is_multicyclone:
-        diameter_m = inputs.unit_diameter_m
-        inlet_height_m = a_over_d * diameter_m
-        inlet_width_m = b_over_d * diameter_m
-        unit_inlet_area = inlet_height_m * inlet_width_m
-        n_units = max(
-            1,
-            int(math.ceil(inputs.flow_m3_s / (inputs.inlet_velocity_target_m_s * unit_inlet_area))),
-        )
-        actual_inlet_velocity_m_s = inputs.flow_m3_s / (n_units * unit_inlet_area)
-    else:
-        n_units = 1
-        inlet_area_target_m2 = inputs.flow_m3_s / inputs.inlet_velocity_target_m_s
-        diameter_m = math.sqrt(inlet_area_target_m2 / (a_over_d * b_over_d))
-        inlet_height_m = a_over_d * diameter_m
-        inlet_width_m = b_over_d * diameter_m
-        actual_inlet_velocity_m_s = inputs.flow_m3_s / (inlet_height_m * inlet_width_m)
+    a_over_d = STAIRMAND_HE_RATIOS["a_over_d"]  # 0.50
+    b_over_d = STAIRMAND_HE_RATIOS["b_over_d"]  # 0.20
+    a_over_b = a_over_d / b_over_d              # 2.50
+
+    # Paso 1: Área de entrada y ancho b
+    inlet_area_m2 = unit_flow_m3_s / inputs.inlet_velocity_target_m_s
+    inlet_width_m = math.sqrt(inlet_area_m2 / a_over_b)
+
+    # Paso 2: Demás dimensiones geométricas a partir de b (y Dc = b / 0.20 = 5b)
+    diameter_m = inlet_width_m / b_over_d
+    inlet_height_m = a_over_d * diameter_m
+    cylinder_height_m = STAIRMAND_HE_RATIOS["l_over_d"] * diameter_m
+    outlet_duct_diameter_m = STAIRMAND_HE_RATIOS["d_e_over_d"] * diameter_m
+    vortex_finder_m = STAIRMAND_HE_RATIOS["s_over_d"] * diameter_m
+    total_height_m = STAIRMAND_HE_RATIOS["h_over_d"] * diameter_m
+    solids_discharge_m = STAIRMAND_HE_RATIOS["b_d_over_d"] * diameter_m
+
+    actual_inlet_velocity_m_s = unit_flow_m3_s / (inlet_height_m * inlet_width_m)
 
     d50_um = cyclone_cut_diameter_um(
-        diameter_m=diameter_m,
+        inlet_width_b_m=inlet_width_m,
         inlet_velocity_m_s=actual_inlet_velocity_m_s,
         gas_viscosity_pa_s=inputs.gas_viscosity_pa_s,
         particle_density_kg_m3=inputs.particle_density_kg_m3,
         gas_density_kg_m3=inputs.gas_density_kg_m3,
         n_turns=5.5,
-        b_over_d=b_over_d,
     )
     delta_p_pa = cyclone_pressure_drop_pa(
         gas_density_kg_m3=inputs.gas_density_kg_m3,
@@ -183,17 +184,17 @@ def dimension_cyclone(inputs: CycloneDesignInputs) -> Dict[str, object]:
 
     summary = {
         "config_type": inputs.config_type,
-        "is_multicyclone": inputs.is_multicyclone,
         "n_units": n_units,
         "flow_m3_s": inputs.flow_m3_s,
-        "diameter_m": diameter_m,
-        "inlet_height_m": inlet_height_m,
+        "unit_flow_m3_s": unit_flow_m3_s,
         "inlet_width_m": inlet_width_m,
-        "cylinder_height_m": STAIRMAND_HE_RATIOS["l_over_d"] * diameter_m,
-        "outlet_duct_diameter_m": STAIRMAND_HE_RATIOS["d_e_over_d"] * diameter_m,
-        "vortex_finder_m": STAIRMAND_HE_RATIOS["s_over_d"] * diameter_m,
-        "total_height_m": STAIRMAND_HE_RATIOS["h_over_d"] * diameter_m,
-        "solids_discharge_m": STAIRMAND_HE_RATIOS["b_d_over_d"] * diameter_m,
+        "inlet_height_m": inlet_height_m,
+        "diameter_m": diameter_m,
+        "cylinder_height_m": cylinder_height_m,
+        "outlet_duct_diameter_m": outlet_duct_diameter_m,
+        "vortex_finder_m": vortex_finder_m,
+        "total_height_m": total_height_m,
+        "solids_discharge_m": solids_discharge_m,
         "inlet_velocity_m_s": actual_inlet_velocity_m_s,
         "d50_um": d50_um,
         "delta_p_pa": delta_p_pa,
@@ -206,21 +207,3 @@ def dimension_cyclone(inputs: CycloneDesignInputs) -> Dict[str, object]:
         "table": table_df,
         "remainder_particle_size_dist": remainder_dist_for_esp,
     }
-
-
-if __name__ == "__main__":
-    out = dimension_cyclone(
-        CycloneDesignInputs(
-            flow_m3_s=12.0,
-            gas_density_kg_m3=0.972,
-            gas_viscosity_pa_s=2.13e-5,
-            particle_density_kg_m3=900.0,
-            inlet_velocity_target_m_s=18.0,
-            is_multicyclone=True,
-            unit_diameter_m=0.25,
-        )
-    )
-    for k, v in out["summary"].items():
-        print(f"{k}: {v}")
-    print("\n=== EFICIENCIA FRACCIONAL Y REMANENTE MULTICICLÓN ===")
-    print(out["table"].to_string(index=False))
